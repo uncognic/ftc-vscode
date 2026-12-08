@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src {{cspSource}} 'nonce-{{nonce}}'; script-src 'nonce-{{nonce}}';">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FTC Graph</title>
+<style nonce="{{nonce}}">
+  /* colors from the dataviz reference palette, first 3 categorical slots, validated per theme */
+  body {
+    --surface: var(--vscode-editor-background);
+    --text-primary: var(--vscode-editor-foreground);
+    --text-muted: var(--vscode-descriptionForeground);
+    --grid: rgba(128, 128, 128, 0.18);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-3: #199e70;
+    margin: 0;
+    padding: 12px 16px;
+    background: var(--surface);
+    color: var(--text-primary);
+    font-family: var(--vscode-font-family);
+    font-size: 13px;
+  }
+  body.vscode-light, body.vscode-high-contrast-light {
+    --series-1: #2a78d6;
+    --series-2: #eb6834;
+    --series-3: #1baf7a;
+  }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; flex: 1; min-width: 0; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .key { width: 18px; height: 0; border-top: 2px solid; flex: none; }
+  .key.dashed { border-top-style: dashed; }
+  .controls { display: flex; align-items: center; gap: 8px; }
+  button, select {
+    font: inherit;
+    color: var(--vscode-button-secondaryForeground, var(--text-primary));
+    background: var(--vscode-button-secondaryBackground, transparent);
+    border: 1px solid var(--vscode-button-border, var(--grid));
+    border-radius: 4px;
+    padding: 3px 10px;
+    cursor: pointer;
+  }
+  select { background: var(--vscode-dropdown-background); color: var(--vscode-dropdown-foreground); }
+  .status { color: var(--text-muted); font-size: 12px; margin-bottom: 8px; }
+  .status.connected::before { content: "\25CF  "; color: var(--vscode-testing-iconPassed, #0ca30c); }
+  .chart { position: relative; height: 340px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted); text-align: center; padding: 0 24px; }
+  .empty code { font-family: var(--vscode-editor-font-family); }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none;
+    background: var(--vscode-editorHoverWidget-background); color: var(--vscode-editorHoverWidget-foreground);
+    border: 1px solid var(--vscode-editorHoverWidget-border); border-radius: 4px;
+    padding: 6px 8px; font-size: 12px; white-space: nowrap;
+  }
+  .tooltip .time { color: var(--text-muted); margin-bottom: 4px; }
+  .tooltip .row { display: flex; align-items: center; gap: 6px; }
+  .tooltip strong { font-variant-numeric: tabular-nums; }
+  .tooltip .name { color: var(--text-muted); }
+  table { border-collapse: collapse; margin-top: 12px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 3px 12px; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; }
+  th { color: var(--text-muted); font-weight: normal; }
+  td.series { display: flex; align-items: center; gap: 6px; }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="legend" id="legend"></div>
+    <div class="controls">
+      <label for="window">Show last</label>
+      <select id="window">
+        <option value="5">5 s</option>
+        <option value="10" selected>10 s</option>
+        <option value="30">30 s</option>
+        <option value="60">60 s</option>
+      </select>
+      <button id="pause">Pause</button>
+      <button id="clear">Clear</button>
+    </div>
+  </div>
+  <div class="status" id="status">Connecting to the robot...</div>
+  <div class="chart" id="chart">
+    <canvas id="canvas" aria-label="Live graph of values sent from the robot"></canvas>
+    <div class="empty" id="empty"><div>Waiting for data. In your OpMode loop call<br><code>Graph.send("Target RPM", target, "Actual RPM", rpm);</code></div></div>
+    <div class="tooltip" id="tooltip"></div>
+  </div>
+  <table id="table" hidden>
+    <thead><tr><th>Value</th><th>Now</th><th>Min</th><th>Max</th></tr></thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+<script nonce="{{nonce}}">
+(function () {
+  const MAX_SERIES = 3; // the validated palette has 3 slots that work in any pairing
+  const KEEP_SECONDS = 70; // a bit more than the biggest window
+  const PAD = { top: 8, right: 110, bottom: 28, left: 56 };
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const chart = document.getElementById('chart');
+  const tooltip = document.getElementById('tooltip');
+  const empty = document.getElementById('empty');
+  const statusEl = document.getElementById('status');
+  const pauseBtn = document.getElementById('pause');
+  const windowSel = document.getElementById('window');
+
+  // name -> { slot, points: [{x, v}] }, slots handed out in first-seen order and never reused
+  let series = new Map();
+  let times = []; // every sample's x, for the crosshair to snap to
+  let t0 = null;
+  let lastT = null;
+  let paused = false;
+  let pausedAt = null;
+  let dirty = true;
+  let hoverX = null;
+  let overflow = false;
+
+  const isTarget = (name) => /target|goal|setpoint/i.test(name);
+  const css = (v) => getComputedStyle(document.body).getPropertyValue(v).trim();
+  const seriesColor = (s) => css('--series-' + (s.slot + 1));
+
+  function addSample(sample) {
+    // robot time going backwards means the app restarted, start a fresh graph
+    if (lastT !== null && sample.t < lastT - 1) {
+      reset();
+    }
+    if (t0 === null) {
+      t0 = sample.t;
+    }
+    lastT = sample.t;
+    const x = sample.t - t0;
+    times.push(x);
+    for (const [name, v] of Object.entries(sample.values)) {
+      let s = series.get(name);
+      if (!s) {
+        if (series.size >= MAX_SERIES) {
+          overflow = true;
+          continue;
+        }
+        s = { slot: series.size, points: [] };
+        series.set(name, s);
+        buildLegend();
+      }
+      s.points.push({ x, v });
+    }
+    // drop what's older than any window can show
+    const cutoff = x - KEEP_SECONDS;
+    while (times.length && times[0] < cutoff) times.shift();
+    for (const s of series.values()) {
+      while (s.points.length && s.points[0].x < cutoff) s.points.shift();
+    }
+    dirty = true;
+  }
+
+  function reset() {
+    series = new Map();
+    times = [];
+    t0 = null;
+    lastT = null;
+    pausedAt = null;
+    overflow = false;
+    buildLegend();
+    dirty = true;
+  }
+
+  function lineKey(s, name) {
+    const key = document.createElement('span');
+    key.className = 'key' + (isTarget(name) ? ' dashed' : '');
+    key.style.borderTopColor = seriesColor(s);
+    return key;
+  }
+
+  function buildLegend() {
+    const legend = document.getElementById('legend');
+    legend.replaceChildren();
+    // one series is named by its label, a legend box only helps with 2+
+    if (series.size < 2) return;
+    for (const [name, s] of series) {
+      const item = document.createElement('span');
+      item.className = 'legend-item';
+      const label = document.createElement('span');
+      label.textContent = name;
+      item.append(lineKey(s, name), label);
+      legend.append(item);
+    }
+  }
+
+  // 1, 2, 5 x 10^n steps so ticks land on round numbers
+  function niceStep(range, count) {
+    const raw = range / count;
+    const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / mag;
+    return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag;
+  }
+
+  function fmt(v) {
+    const a = Math.abs(v);
+    if (a >= 1000) return v.toFixed(0);
+    if (a >= 10) return v.toFixed(1);
+    return v.toFixed(2);
+  }
+
+  function visibleRange() {
+    const span = Number(windowSel.value);
+    // newest point always sits at the right edge, next to its end label. the axis grows
+    // with the data until it's as long as the window, then scrolls
+    const latest = paused && pausedAt !== null ? pausedAt : (times.length ? times[times.length - 1] : 0);
+    const start = Math.max(0, latest - span);
+    return { start, end: Math.max(latest, start + 1) };
+  }
+
+  function draw() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = chart.clientWidth;
+    const h = chart.clientHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    empty.style.display = series.size ? 'none' : 'flex';
+    document.getElementById('table').hidden = series.size === 0;
+    if (!series.size) return;
+
+    const { start, end } = visibleRange();
+    const plotH = h - PAD.top - PAD.bottom;
+
+    // y fits the visible data with a little room, so small overshoots are readable when tuning
+    let lo = Infinity, hi = -Infinity;
+    for (const s of series.values()) {
+      for (const p of s.points) {
+        if (p.x >= start && p.x <= end) {
+          lo = Math.min(lo, p.v);
+          hi = Math.max(hi, p.v);
+        }
+      }
+    }
+    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+    const room = (hi - lo) * 0.06;
+    lo -= room;
+    hi += room;
+    const yStep = niceStep(hi - lo, 5);
+    const yDecimals = Math.max(0, -Math.floor(Math.log10(yStep)));
+    const Y = (v) => PAD.top + (1 - (v - lo) / (hi - lo)) * plotH;
+
+    // end labels need the right margin, but only if they don't collide (then the legend and table carry it)
+    const ends = [];
+    for (const [name, s] of series) {
+      let last = null;
+      for (const p of s.points) if (p.x <= end) last = p;
+      if (last) ends.push({ name, s, y: Y(last.v) });
+    }
+    ends.sort((a, b) => a.y - b.y);
+    const showEnds = !ends.some((e, i) => i > 0 && e.y - ends[i - 1].y < 14);
+    const right = showEnds ? PAD.right : 16;
+    const plotW = w - PAD.left - right;
+    const X = (x) => PAD.left + ((x - start) / (end - start)) * plotW;
+
+    // recessive solid hairline grid and axis text
+    ctx.font = '11px ' + css('--vscode-font-family');
+    ctx.fillStyle = css('--text-muted');
+    ctx.strokeStyle = css('--grid');
+    ctx.lineWidth = 1;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    // ticks on round multiples inside the range, same decimals on every label
+    for (let k = Math.ceil(lo / yStep); k * yStep <= hi; k++) {
+      const v = k * yStep;
+      const y = Math.round(Y(v)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(PAD.left, y);
+      ctx.lineTo(PAD.left + plotW, y);
+      ctx.stroke();
+      ctx.fillText((Math.abs(v) < yStep / 2 ? 0 : v).toFixed(yDecimals), PAD.left - 8, y);
+    }
+    const xStep = niceStep(end - start, 6);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (let x = Math.ceil(start / xStep) * xStep; x <= end; x += xStep) {
+      ctx.fillText(x.toFixed(xStep < 1 ? 1 : 0) + ' s', X(x), PAD.top + plotH + 8);
+    }
+
+    // 2px lines, target dashed so it reads as the goal and isn't told apart by color alone
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PAD.left, PAD.top - 2, plotW, plotH + 4);
+    ctx.clip();
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    for (const [name, s] of series) {
+      ctx.strokeStyle = seriesColor(s);
+      ctx.setLineDash(isTarget(name) ? [6, 4] : []);
+      ctx.beginPath();
+      let started = false;
+      for (const p of s.points) {
+        if (p.x < start - 1 || p.x > end) continue;
+        if (!started) { ctx.moveTo(X(p.x), Y(p.v)); started = true; } else { ctx.lineTo(X(p.x), Y(p.v)); }
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+    ctx.setLineDash([]);
+
+    // name at each line's end, in text ink with a line key
+    if (showEnds) {
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.font = '12px ' + css('--vscode-font-family');
+      for (const e of ends) {
+        const x = PAD.left + plotW + 8;
+        ctx.strokeStyle = seriesColor(e.s);
+        ctx.setLineDash(isTarget(e.name) ? [4, 3] : []);
+        ctx.beginPath();
+        ctx.moveTo(x, e.y);
+        ctx.lineTo(x + 12, e.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = css('--text-primary');
+        ctx.fillText(e.name, x + 16, e.y, right - 24);
+      }
+    }
+
+    // crosshair snaps to the nearest sample, one tooltip lists every value there
+    if (hoverX !== null) {
+      const want = start + ((hoverX - PAD.left) / plotW) * (end - start);
+      let best = null;
+      for (const t of times) {
+        if (t >= start && t <= end && (best === null || Math.abs(t - want) < Math.abs(best - want))) best = t;
+      }
+      if (best !== null) {
+        const cx = Math.round(X(best)) + 0.5;
+        ctx.strokeStyle = css('--text-muted');
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(cx, PAD.top);
+        ctx.lineTo(cx, PAD.top + plotH);
+        ctx.stroke();
+        const rows = [];
+        for (const [name, s] of series) {
+          const p = s.points.find((q) => q.x === best);
+          if (!p) continue;
+          // 8px marker with a surface ring so it reads on top of the line
+          ctx.fillStyle = seriesColor(s);
+          ctx.strokeStyle = css('--surface');
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, Y(p.v), 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          rows.push({ name, s, v: p.v });
+        }
+        showTooltip(best, rows, cx, w);
+      }
+    } else {
+      tooltip.style.display = 'none';
+    }
+
+    updateTable(start, end);
+  }
+
+  function showTooltip(t, rows, cx, w) {
+    tooltip.replaceChildren();
+    const time = document.createElement('div');
+    time.className = 'time';
+    time.textContent = t.toFixed(2) + ' s';
+    tooltip.append(time);
+    for (const r of rows) {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const value = document.createElement('strong');
+      value.textContent = fmt(r.v);
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = r.name;
+      row.append(lineKey(r.s, r.name), value, name);
+      tooltip.append(row);
+    }
+    tooltip.style.display = 'block';
+    const tw = tooltip.offsetWidth;
+    tooltip.style.left = (cx + 12 + tw > w ? cx - 12 - tw : cx + 12) + 'px';
+    tooltip.style.top = PAD.top + 'px';
+  }
+
+  // the table view: every value readable without hovering
+  function updateTable(start, end) {
+    const tbody = document.getElementById('tbody');
+    tbody.replaceChildren();
+    for (const [name, s] of series) {
+      const visible = s.points.filter((p) => p.x >= start && p.x <= end);
+      if (!visible.length) continue;
+      const vs = visible.map((p) => p.v);
+      const tr = document.createElement('tr');
+      const nameCell = document.createElement('td');
+      nameCell.className = 'series';
+      const label = document.createElement('span');
+      label.textContent = name;
+      nameCell.append(lineKey(s, name), label);
+      tr.append(nameCell);
+      for (const v of [vs[vs.length - 1], Math.min(...vs), Math.max(...vs)]) {
+        const td = document.createElement('td');
+        td.textContent = fmt(v);
+        tr.append(td);
+      }
+      tbody.append(tr);
+    }
+  }
+
+  function setStatus(text, connected) {
+    statusEl.textContent = text + (overflow ? ' (only the first 3 values are graphed)' : '');
+    statusEl.classList.toggle('connected', connected);
+  }
+
+  window.addEventListener('message', (e) => {
+    const msg = e.data;
+    if (msg.type === 'samples') {
+      msg.samples.forEach(addSample);
+    } else if (msg.type === 'status') {
+      setStatus(msg.text, msg.connected);
+    }
+  });
+
+  chart.addEventListener('pointermove', (e) => {
+    hoverX = e.clientX - canvas.getBoundingClientRect().left;
+    dirty = true;
+  });
+  chart.addEventListener('pointerleave', () => {
+    hoverX = null;
+    dirty = true;
+  });
+  pauseBtn.addEventListener('click', () => {
+    paused = !paused;
+    pausedAt = paused && times.length ? times[times.length - 1] : null;
+    pauseBtn.textContent = paused ? 'Resume' : 'Pause';
+    dirty = true;
+  });
+  document.getElementById('clear').addEventListener('click', reset);
+  windowSel.addEventListener('change', () => (dirty = true));
+  new ResizeObserver(() => (dirty = true)).observe(chart);
+  // theme switches change the css colors, redraw with them
+  new MutationObserver(() => { buildLegend(); dirty = true; }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+
+  (function frame() {
+    if (dirty) {
+      dirty = false;
+      draw();
+    }
+    requestAnimationFrame(frame);
+  })();
+})();
+</script>
+</body>
+</html>

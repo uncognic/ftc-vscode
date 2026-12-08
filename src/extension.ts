@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { build, deploy } from './deploy';
 import { BuildProblems } from './diagnostics';
+import { GraphPanel } from './graph';
 import { Log } from './log';
 import { JavaLocationLinks, showRobotLog } from './robotlog';
 import { isFtcProject, isSetUp, setupProject } from './setup';
@@ -27,6 +28,14 @@ export function activate(context: vscode.ExtensionContext) {
                 vscode.window.showErrorMessage('No FTC project open (needs TeamCode and FtcRobotController folders).');
             }
         }),
+        vscode.commands.registerCommand('ftc.showGraph', () => {
+            const root = ftcRoot();
+            if (root) {
+                GraphPanel.show(root, context.extensionPath);
+            } else {
+                vscode.window.showErrorMessage('No FTC project open (needs TeamCode and FtcRobotController folders).');
+            }
+        }),
         // vscode gives back the same link objects we made, so the cast is safe
         vscode.window.registerTerminalLinkProvider(new JavaLocationLinks() as vscode.TerminalLinkProvider),
     );
@@ -43,6 +52,7 @@ export function activate(context: vscode.ExtensionContext) {
         statusButton('$(tools) Build', 'Build the robot code', 'ftc.build', 2),
         statusButton('$(rocket) Deploy', 'Build and deploy to the robot', 'ftc.deploy', 1),
         statusButton('$(output) Log', 'Show the robot log', 'ftc.showLog', 0),
+        statusButton('$(graph-line) Graph', 'Show the live graph of values sent with Graph.send', 'ftc.showGraph', -1),
     );
 
     // first time opening an ftc project, offer to fix it
