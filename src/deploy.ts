@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Log } from './log';
 import { adbPath, findAndroidSdk } from './sdk';
 import { connectWifi, connectedDevices, restartRobotApp } from './adb';
 import { runGradle } from './gradle';
@@ -20,7 +21,7 @@ export function requireAdb(root: string): string {
     return adbPath(sdk);
 }
 
-export async function build(root: string, output: vscode.OutputChannel): Promise<void> {
+export async function build(root: string, output: Log): Promise<void> {
     await runGradle(root, [':TeamCode:assembleDebug', '--console=plain'], requireJava(), output);
 }
 
@@ -47,7 +48,7 @@ export async function findRobot(adb: string, output: { appendLine(s: string): vo
     return picked;
 }
 
-export async function deploy(root: string, output: vscode.OutputChannel): Promise<void> {
+export async function deploy(root: string, output: Log): Promise<void> {
     const javaHome = requireJava();
     const adb = requireAdb(root);
 

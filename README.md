@@ -18,6 +18,10 @@ autocomplete. This extension fixes that.
   device is plugged in, otherwise connects over the robot's Wi-Fi
   (`ftc.robotAddress`, default `192.168.43.1:5555`). Asks which device if
   several are connected.
+- **Build errors in the Problems panel**: when Build or Deploy fails to
+  compile, each error is underlined in your file and listed in the Problems
+  panel, so you don't have to dig through Gradle's output. Squiggles clear as
+  soon as you edit the file.
 - **FTC: Show Robot Log** (`Log` in the status bar): streams the Robot Controller
   app's log into a terminal, like RioLog in FRC. Only the app's own lines are
   shown, errors in red and warnings in yellow. Stack trace lines like

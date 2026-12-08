@@ -1,10 +1,10 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
-import * as vscode from 'vscode';
+import { Log } from './log';
 import { findAndroidSdk } from './sdk';
 
 // runs gradlew in the project and streams the output to the FTC output panel
-export function runGradle(root: string, args: string[], javaHome: string, output: vscode.OutputChannel, extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
+export function runGradle(root: string, args: string[], javaHome: string, output: Log, extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
     // fresh clones have no local.properties, so tell gradle where the sdk is
     const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv, JAVA_HOME: javaHome, PATH: path.join(javaHome, 'bin') + path.delimiter + process.env.PATH };
     const sdk = findAndroidSdk(root);

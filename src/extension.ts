@@ -1,16 +1,21 @@
 import * as vscode from 'vscode';
 import { build, deploy } from './deploy';
+import { BuildProblems } from './diagnostics';
+import { Log } from './log';
 import { JavaLocationLinks, showRobotLog } from './robotlog';
 import { isFtcProject, isSetUp, setupProject } from './setup';
 
 let output: vscode.OutputChannel;
+let problems: BuildProblems;
 let busy = false;
 
 export function activate(context: vscode.ExtensionContext) {
     output = vscode.window.createOutputChannel('FTC');
+    problems = new BuildProblems();
 
     context.subscriptions.push(
         output,
+        problems,
         vscode.commands.registerCommand('ftc.setupProject', () => runSetup(context)),
         vscode.commands.registerCommand('ftc.build', () => runTask('Building', 'Build succeeded.', build)),
         vscode.commands.registerCommand('ftc.deploy', () => runTask('Deploying to robot', 'Deployed. Robot Controller restarted.', deploy)),
@@ -68,7 +73,7 @@ function ftcRoot(): string | undefined {
 }
 
 // one gradle job at a time, with a progress popup and the output panel
-async function runTask(title: string, done: string, task: (root: string, output: vscode.OutputChannel) => Promise<void>) {
+async function runTask(title: string, done: string, task: (root: string, output: Log) => Promise<void>) {
     const root = ftcRoot();
     if (!root) {
         vscode.window.showErrorMessage('No FTC project open (needs TeamCode and FtcRobotController folders).');
@@ -83,13 +88,36 @@ async function runTask(title: string, done: string, task: (root: string, output:
     await vscode.workspace.saveAll(false);
     output.clear();
     output.show(true);
+    problems.clear();
+
+    // keep a copy of gradle's output to find compiler errors in
+    let text = '';
+    const log: Log = {
+        append: (s) => {
+            text += s;
+            output.append(s);
+        },
+        appendLine: (s) => {
+            text += s + '\n';
+            output.appendLine(s);
+        },
+    };
+
     try {
-        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `FTC: ${title}...` }, () => task(root, output));
+        await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `FTC: ${title}...` }, () => task(root, log));
+        problems.report(text);
         output.appendLine(done);
         vscode.window.showInformationMessage(`FTC: ${done}`);
     } catch (e) {
+        const errors = problems.report(text);
         output.appendLine(`FAILED: ${(e as Error).message}`);
-        vscode.window.showErrorMessage(`FTC: ${(e as Error).message}`, 'Show Output').then((c) => c && output.show());
+        if (errors > 0) {
+            // compile errors are easier to read in the problems panel than in gradle's output
+            const s = errors === 1 ? '' : 's';
+            vscode.window.showErrorMessage(`FTC: build failed with ${errors} error${s}.`, 'Show Problems').then((c) => c && vscode.commands.executeCommand('workbench.actions.view.problems'));
+        } else {
+            vscode.window.showErrorMessage(`FTC: ${(e as Error).message}`, 'Show Output').then((c) => c && output.show());
+        }
     } finally {
         busy = false;
     }
