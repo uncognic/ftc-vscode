@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
 import { build, deploy } from './deploy';
+import { JavaLocationLinks, showRobotLog } from './robotlog';
 import { isFtcProject, isSetUp, setupProject } from './setup';
 
 let output: vscode.OutputChannel;
@@ -13,6 +14,16 @@ export function activate(context: vscode.ExtensionContext) {
         vscode.commands.registerCommand('ftc.setupProject', () => runSetup(context)),
         vscode.commands.registerCommand('ftc.build', () => runTask('Building', 'Build succeeded.', build)),
         vscode.commands.registerCommand('ftc.deploy', () => runTask('Deploying to robot', 'Deployed. Robot Controller restarted.', deploy)),
+        vscode.commands.registerCommand('ftc.showLog', () => {
+            const root = ftcRoot();
+            if (root) {
+                showRobotLog(root);
+            } else {
+                vscode.window.showErrorMessage('No FTC project open (needs TeamCode and FtcRobotController folders).');
+            }
+        }),
+        // vscode gives back the same link objects we made, so the cast is safe
+        vscode.window.registerTerminalLinkProvider(new JavaLocationLinks() as vscode.TerminalLinkProvider),
     );
 
     const root = ftcRoot();
@@ -26,6 +37,7 @@ export function activate(context: vscode.ExtensionContext) {
     context.subscriptions.push(
         statusButton('$(tools) Build', 'Build the robot code', 'ftc.build', 2),
         statusButton('$(rocket) Deploy', 'Build and deploy to the robot', 'ftc.deploy', 1),
+        statusButton('$(output) Log', 'Show the robot log', 'ftc.showLog', 0),
     );
 
     // first time opening an ftc project, offer to fix it

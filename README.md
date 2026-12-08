@@ -18,6 +18,12 @@ autocomplete. This extension fixes that.
   device is plugged in, otherwise connects over the robot's Wi-Fi
   (`ftc.robotAddress`, default `192.168.43.1:5555`). Asks which device if
   several are connected.
+- **FTC: Show Robot Log** (`Log` in the status bar): streams the Robot Controller
+  app's log into a terminal, like RioLog in FRC. Only the app's own lines are
+  shown, errors in red and warnings in yellow. Stack trace lines like
+  `ShooterTest.java:42` are clickable and open your file at that line. Keeps
+  following the app after a deploy restarts it, and reconnects if the robot
+  drops. `Ctrl+C` stops it.
 
 The Android SDK is found from `local.properties`, `ANDROID_HOME` or Android
 Studio's default location, so fresh clones without `local.properties` work too.

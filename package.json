@@ -43,6 +43,12 @@
         "title": "Deploy Robot Code",
         "category": "FTC",
         "icon": "$(rocket)"
+      },
+      {
+        "command": "ftc.showLog",
+        "title": "Show Robot Log",
+        "category": "FTC",
+        "icon": "$(output)"
       }
     ],
     "keybindings": [

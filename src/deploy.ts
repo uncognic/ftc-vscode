@@ -12,7 +12,7 @@ function requireJava(): string {
     return javaHome;
 }
 
-function requireAdb(root: string): string {
+export function requireAdb(root: string): string {
     const sdk = findAndroidSdk(root);
     if (!sdk) {
         throw new Error('No Android SDK found. Install Android Studio, or set ANDROID_HOME.');
@@ -25,7 +25,7 @@ export async function build(root: string, output: vscode.OutputChannel): Promise
 }
 
 // usb first, then the robot's wifi. returns the serial to install on
-async function findRobot(adb: string, output: vscode.OutputChannel): Promise<string> {
+export async function findRobot(adb: string, output: { appendLine(s: string): void }): Promise<string> {
     let devices = await connectedDevices(adb);
     if (devices.length === 0) {
         const address = vscode.workspace.getConfiguration('ftc').get<string>('robotAddress') || '192.168.43.1:5555';
