@@ -31,6 +31,25 @@
         "command": "ftc.setupProject",
         "title": "Set Up Project for VS Code",
         "category": "FTC"
+      },
+      {
+        "command": "ftc.build",
+        "title": "Build Robot Code",
+        "category": "FTC",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "ftc.deploy",
+        "title": "Deploy Robot Code",
+        "category": "FTC",
+        "icon": "$(rocket)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "ftc.deploy",
+        "key": "shift+f5",
+        "when": "!inDebugMode && ftc.isFtcProject"
       }
     ],
     "configuration": {
@@ -40,6 +59,11 @@
           "type": "string",
           "default": "",
           "description": "JDK used to run Gradle (17 or newer). Leave empty to use Android Studio's bundled JDK or JAVA_HOME."
+        },
+        "ftc.robotAddress": {
+          "type": "string",
+          "default": "192.168.43.1:5555",
+          "description": "Address used to connect to the robot over Wi-Fi when no USB device is plugged in. The Control Hub default is 192.168.43.1:5555."
         }
       }
     }

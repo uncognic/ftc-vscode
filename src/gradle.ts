@@ -1,21 +1,32 @@
 import { spawn } from 'child_process';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { findAndroidSdk } from './sdk';
 
 // runs gradlew in the project and streams the output to the FTC output panel
-export function runGradle(root: string, args: string[], javaHome: string, output: vscode.OutputChannel): Promise<void> {
-    const wrapper = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-    output.appendLine(`> ${wrapper} ${args.join(' ')}`);
+export function runGradle(root: string, args: string[], javaHome: string, output: vscode.OutputChannel, extraEnv: NodeJS.ProcessEnv = {}): Promise<void> {
+    // fresh clones have no local.properties, so tell gradle where the sdk is
+    const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv, JAVA_HOME: javaHome, PATH: path.join(javaHome, 'bin') + path.delimiter + process.env.PATH };
+    const sdk = findAndroidSdk(root);
+    if (sdk && !env.ANDROID_HOME) {
+        env.ANDROID_HOME = sdk;
+    }
 
-    // .bat files need the shell on windows, so quote anything with spaces
     const win = process.platform === 'win32';
-    const shellArgs = win ? args.map((a) => (a.includes(' ') ? `"${a}"` : a)) : args;
+    const wrapper = path.join(root, win ? 'gradlew.bat' : 'gradlew');
+    output.appendLine(`> gradlew ${args.join(' ')}`);
+
+    // .bat files only run through cmd. full path because cmd doesn't always look in the
+    // current folder, and the whole line is quoted ourselves so spaces in paths survive
+    const quote = (a: string) => (/[\s"&|<>^]/.test(a) ? `"${a.replace(/"/g, '""')}"` : a);
+    const command = win ? process.env.ComSpec ?? 'cmd.exe' : wrapper;
+    const commandArgs = win ? ['/d', '/s', '/c', `"${[wrapper, ...args].map(quote).join(' ')}"`] : args;
 
     return new Promise((resolve, reject) => {
-        const child = spawn(wrapper, shellArgs, {
+        const child = spawn(command, commandArgs, {
             cwd: root,
-            shell: win,
-            env: { ...process.env, JAVA_HOME: javaHome, PATH: path.join(javaHome, 'bin') + path.delimiter + process.env.PATH },
+            env,
+            windowsVerbatimArguments: win,
         });
         child.stdout.on('data', (data) => output.append(data.toString()));
         child.stderr.on('data', (data) => output.append(data.toString()));

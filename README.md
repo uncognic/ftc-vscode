@@ -12,6 +12,15 @@ autocomplete. This extension fixes that.
   all your libraries (Pedro Pathing, Road Runner, etc.), so imports, errors,
   autocomplete and go-to-definition work. Offered automatically when you open an
   FTC project.
+- **FTC: Build Robot Code** (`Build` in the status bar): builds TeamCode.
+- **FTC: Deploy Robot Code** (`Deploy` in the status bar, or `Shift+F5`): builds,
+  installs on the robot and restarts the Robot Controller app. Uses USB if a
+  device is plugged in, otherwise connects over the robot's Wi-Fi
+  (`ftc.robotAddress`, default `192.168.43.1:5555`). Asks which device if
+  several are connected.
+
+The Android SDK is found from `local.properties`, `ANDROID_HOME` or Android
+Studio's default location, so fresh clones without `local.properties` work too.
 
 ## Requirements
 
