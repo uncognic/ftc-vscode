@@ -1,0 +1,41 @@
+// run by the ftc-vscode extension: gradlew -I classpath.gradle vscodeClasspath
+// writes TeamCode/.classpath and .project so the java extension understands the project
+
+gradle.afterProject { p ->
+    if (p.path != ':TeamCode') return
+
+    p.tasks.register('vscodeClasspath') {
+        doLast {
+            // unpacks the .aar libraries into plain jars vscode can read
+            def jars = p.configurations.getByName('debugCompileClasspath').incoming.artifactView {
+                attributes { attribute(Attribute.of('artifactType', String), 'android-classes-jar') }
+                componentFilter { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+            }.files.files
+
+            def libs = (p.android.bootClasspath + jars).collect { it.absolutePath.replace('\\', '/') }
+
+            p.file('.classpath').text = """<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+    <classpathentry kind="src" path="src/main/java"/>
+    <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+${libs.collect { "    <classpathentry kind=\"lib\" path=\"${it}\"/>" }.join('\n')}
+    <classpathentry kind="output" path="bin"/>
+</classpath>
+"""
+            p.file('.project').text = """<?xml version="1.0" encoding="UTF-8"?>
+<projectDescription>
+    <name>TeamCode</name>
+    <buildSpec>
+        <buildCommand>
+            <name>org.eclipse.jdt.core.javabuilder</name>
+        </buildCommand>
+    </buildSpec>
+    <natures>
+        <nature>org.eclipse.jdt.core.javanature</nature>
+    </natures>
+</projectDescription>
+"""
+            println "wrote TeamCode/.classpath with ${libs.size()} libraries"
+        }
+    }
+}

@@ -1,0 +1,15 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            // npm.cmd instead of npm so powershell's script policy doesn't block it
+            "label": "compile",
+            "type": "process",
+            "command": "npm",
+            "windows": { "command": "npm.cmd" },
+            "args": ["run", "compile"],
+            "problemMatcher": "$tsc",
+            "group": { "kind": "build", "isDefault": true }
+        }
+    ]
+}

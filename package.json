@@ -1,0 +1,56 @@
+{
+  "name": "ftc-vscode",
+  "displayName": "FTC Tools",
+  "description": "Use VS Code for FIRST Tech Challenge robot code: working Java imports and errors, build and deploy.",
+  "version": "0.1.0",
+  "publisher": "uncognic",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Other"
+  ],
+  "keywords": [
+    "ftc",
+    "first",
+    "robotics",
+    "android"
+  ],
+  "activationEvents": [
+    "workspaceContains:TeamCode/build.gradle"
+  ],
+  "main": "./out/extension.js",
+  "extensionDependencies": [
+    "redhat.java"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "ftc.setupProject",
+        "title": "Set Up Project for VS Code",
+        "category": "FTC"
+      }
+    ],
+    "configuration": {
+      "title": "FTC Tools",
+      "properties": {
+        "ftc.javaHome": {
+          "type": "string",
+          "default": "",
+          "description": "JDK used to run Gradle (17 or newer). Leave empty to use Android Studio's bundled JDK or JAVA_HOME."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.27",
+    "@types/vscode": "~1.90.0",
+    "typescript": "^5.9.3"
+  }
+}
