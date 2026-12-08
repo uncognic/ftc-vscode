@@ -75,12 +75,15 @@
     }
   },
   "scripts": {
+    "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package --allow-missing-repository"
   },
   "devDependencies": {
     "@types/node": "^20.19.27",
     "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^4.1.1",
     "typescript": "^5.9.3"
   }
 }

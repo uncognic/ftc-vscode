@@ -40,3 +40,22 @@ Studio's default location, so fresh clones without `local.properties` work too.
   `ftc.javaHome`.
 
 Run the setup again after adding a library to `build.dependencies.gradle`.
+
+## Installing
+
+Download `ftc-vscode-<version>.vsix`, then in VS Code: Extensions view, `...`
+menu, **Install from VSIX...**. Or from a terminal:
+
+```
+code --install-extension ftc-vscode-0.1.0.vsix
+```
+
+## Building the extension
+
+```
+npm install
+npm run package
+```
+
+This makes `ftc-vscode-<version>.vsix`. To try changes without installing, open
+this folder in VS Code and press `Ctrl+F5`.
