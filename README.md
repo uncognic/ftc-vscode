@@ -75,7 +75,7 @@ Download `ftc-vscode-<version>.vsix`, then in VS Code: Extensions view, `...`
 menu, **Install from VSIX...**. Or from a terminal:
 
 ```
-code --install-extension ftc-vscode-0.2.0.vsix
+code --install-extension ftc-vscode-0.2.1.vsix
 ```
 
 ## Building the extension

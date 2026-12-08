@@ -2,6 +2,7 @@ import { ChildProcess, spawn } from 'child_process';
 import * as vscode from 'vscode';
 import { ROBOT_PACKAGE, runAdb } from './adb';
 import { findRobot, requireAdb } from './deploy';
+import { GRAPH_TAG } from './graphparse';
 import { JAVA_LOCATION, formatLine, parseLine, startedPid } from './logparse';
 
 export const LOG_TERMINAL_NAME = 'FTC Robot Log';
@@ -122,7 +123,8 @@ export class RobotLog implements vscode.Pseudoterminal {
                 this.pids.add(started);
                 this.print('\x1b[36m[Robot Controller app started]\x1b[0m');
             }
-            if (this.pids.has(line.pid)) {
+            // graph lines come 50 times a second and have their own panel, they'd bury everything else
+            if (this.pids.has(line.pid) && line.tag !== GRAPH_TAG) {
                 this.print(formatLine(line));
             }
         }

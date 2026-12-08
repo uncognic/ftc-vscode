@@ -412,14 +412,18 @@
     }
   }
 
-  function setStatus(text, connected) {
+  function setStatus(text, isConnected) {
+    connected = isConnected;
     statusEl.textContent = text + (overflow ? ' (only the first 3 values are graphed)' : '');
-    statusEl.classList.toggle('connected', connected);
+    statusEl.classList.toggle('connected', isConnected);
   }
 
+  let connected = false;
   window.addEventListener('message', (e) => {
     const msg = e.data;
     if (msg.type === 'samples') {
+      // data arriving means we're connected, even if that status message got lost
+      if (!connected) setStatus('connected, receiving data', true);
       msg.samples.forEach(addSample);
     } else if (msg.type === 'status') {
       setStatus(msg.text, msg.connected);
@@ -453,6 +457,9 @@
     }
     requestAnimationFrame(frame);
   })();
+
+  // messages sent before this page loaded are lost, so ask for the current status now
+  acquireVsCodeApi().postMessage({ type: 'ready' });
 })();
 </script>
 </body>

@@ -13,6 +13,7 @@ export class GraphPanel {
 
     private stream: LogcatStream;
     private pending: Sample[] = [];
+    private lastStatus = { type: 'status', text: 'Connecting to the robot...', connected: false };
     private flushTimer: NodeJS.Timeout;
 
     static show(root: string, extensionPath: string) {
@@ -36,8 +37,17 @@ export class GraphPanel {
                     this.pending.push(sample);
                 }
             },
-            (text, connected) => panel.webview.postMessage({ type: 'status', text, connected }),
+            (text, connected) => {
+                this.lastStatus = { type: 'status', text, connected };
+                panel.webview.postMessage(this.lastStatus);
+            },
         );
+        // the page asks once it has loaded, in case it missed the status while loading
+        panel.webview.onDidReceiveMessage((msg) => {
+            if (msg?.type === 'ready') {
+                panel.webview.postMessage(this.lastStatus);
+            }
+        });
         this.stream.start();
 
         // batch samples so the chart redraws ~20 times a second, not once per line
